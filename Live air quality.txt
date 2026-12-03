@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>India Air Quality Live Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1a1d23;--mu:#667085;--bd:#e4e7ec;--ac:#2563eb;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c25;--tx:#e8eaf0;--mu:#98a2b3;--bd:#2a303c;--ac:#6ea0ff;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1150px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--mu);font-size:13px;margin:4px 0 16px}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;animation:p 2s infinite}
+@keyframes p{50%{opacity:.3}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip,select,.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.chip.foc{outline:2px solid var(--tx);outline-offset:2px;font-weight:650}
+select{border-radius:8px}
+.lab{font-size:12px;color:var(--mu)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px}
+.k .l{font-size:12px;color:var(--mu)}
+.k .v{font-size:28px;font-weight:650;line-height:1.2}
+.k .s{font-size:12px;color:var(--mu)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card h2{font-size:14px;margin:0 0 8px}
+.ch{position:relative;height:300px}
+.ch.s{height:260px}
+.ins li{margin:4px 0}
+#err{display:none;background:#fee2e2;color:#7f1d1d;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+footer{color:var(--mu);font-size:12px;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>India Air Quality: Live Dashboard</h1>
+  <div class="sub"><span class="live"></span><span id="stamp">Loading…</span> · Source: Open-Meteo Air Quality API (CAMS model) · auto-refreshes every 10 min</div>
+  <div id="err"></div>
+
+  <div class="bar">
+    <span class="lab">Cities</span><div class="chips" id="chips"></div>
+    <span class="lab">Click a city to focus it (outlined). Click the focused city again to remove it from the trend chart.</span>
+  </div>
+  <div class="bar">
+    <span class="lab">Metric</span>
+    <select id="metric">
+      <option value="us_aqi">US AQI</option>
+      <option value="pm2_5">PM2.5 (µg/m³)</option>
+      <option value="pm10">PM10 (µg/m³)</option>
+      <option value="nitrogen_dioxide">NO₂ (µg/m³)</option>
+      <option value="ozone">Ozone (µg/m³)</option>
+    </select>
+    <span class="lab">Window</span>
+    <select id="days"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+    <span class="lab">Focus city</span><select id="focus"></select>
+    <button class="btn" id="csv">⬇ Download CSV</button>
+    <button class="btn" id="refresh">↻ Refresh</button>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card"><h2 id="t1">Trend</h2><div class="ch"><canvas id="c1"></canvas></div></div>
+  <div class="grid">
+    <div class="card"><h2 id="t2">City ranking</h2><div class="ch s"><canvas id="c2"></canvas></div></div>
+    <div class="card"><h2 id="t3">Hour-of-day pattern</h2><div class="ch s"><canvas id="c3"></canvas></div></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2 id="t4">Weekday vs weekend</h2><div class="ch s"><canvas id="c4"></canvas></div></div>
+    <div class="card"><h2 id="t5">Share of days above PM2.5 limits</h2><div class="ch s"><canvas id="c5"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h2 id="t6">Daily average and anomalies</h2><div class="ch s"><canvas id="c6"></canvas></div></div>
+  <div class="card" style="margin-top:12px"><h2 id="tf">Key findings</h2><ol class="ins" id="find"></ol><button class="btn" id="copyf">Copy findings as text</button></div>
+  <div class="card" style="margin-top:12px"><h2>Auto-generated insights</h2><ul class="ins" id="ins"></ul></div>
+  <footer>AQI bands (US EPA): 0–50 Good · 51–100 Moderate · 101–150 Unhealthy for sensitive groups · 151–200 Unhealthy · 201–300 Very unhealthy · 301+ Hazardous. Data is modelled (CAMS), not from ground sensors. Methodology: daily means need at least 18 hourly readings; an anomaly is a daily value more than 2 standard deviations above the window mean; WHO 24-hour PM2.5 guideline is 15 µg/m³ and India's NAAQS limit is 60 µg/m³; weekends are Saturday and Sunday.</footer>
+</div>
+
+<script>
+const CITIES=[
+{n:'Delhi',lat:28.61,lon:77.21},{n:'Mumbai',lat:19.08,lon:72.88},{n:'Nashik',lat:19.99,lon:73.79},
+{n:'Pune',lat:18.52,lon:73.86},{n:'Kolkata',lat:22.57,lon:88.36},{n:'Chennai',lat:13.08,lon:80.27},
+{n:'Bengaluru',lat:12.97,lon:77.59},{n:'Hyderabad',lat:17.39,lon:78.48},{n:'Ahmedabad',lat:23.02,lon:72.57},
+{n:'Lucknow',lat:26.85,lon:80.95}];
+const PAL=['#2563eb','#e11d48','#16a34a','#f59e0b','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#475569'];
+const ML={us_aqi:'US AQI',pm2_5:'PM2.5',pm10:'PM10',nitrogen_dioxide:'NO₂',ozone:'Ozone'};
+const $=s=>document.querySelector(s);
+let data={},sel=new Set(['Delhi','Mumbai','Nashik','Pune']),charts={};
+
+const nowIST=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Kolkata'}).replace(' ','T');
+const avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
+const fmt=x=>x==null?'–':Math.round(x);
+function cat(a){if(a==null)return['–','#98a2b3'];
+ if(a<=50)return['Good','#16a34a'];if(a<=100)return['Moderate','#ca8a04'];
+ if(a<=150)return['Unhealthy (sensitive)','#ea580c'];if(a<=200)return['Unhealthy','#dc2626'];
+ if(a<=300)return['Very unhealthy','#9333ea'];return['Hazardous','#7f1d1d'];}
+function daily(c,m,d){const w=win(c,m,d),g={};
+ w.t.forEach((t,i)=>{if(w.v[i]!=null)(g[t.slice(0,10)]??=[]).push(w.v[i])});
+ return Object.entries(g).filter(([k,a])=>a.length>=18).map(([k,a])=>[k,avg(a)])}
+function endIdx(t){const k=nowIST().slice(0,13);let i=-1;for(let j=0;j<t.length;j++)if(t[j].slice(0,13)<=k)i=j;return i}
+function win(c,m,days){const h=data[c].hourly,e=endIdx(h.time),s=Math.max(0,e-days*24+1);
+ return{t:h.time.slice(s,e+1),v:h[m].slice(s,e+1)}}
+function latest(c,m){const w=win(c,m,3);for(let i=w.v.length-1;i>=0;i--)if(w.v[i]!=null)return w.v[i];return null}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+async function load(){
+ $('#err').style.display='none';
+ const url='https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+CITIES.map(c=>c.lat)+'&longitude='+CITIES.map(c=>c.lon)+
+ '&hourly=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone&past_days=92&forecast_days=1&timezone=Asia%2FKolkata';
+ try{
+  const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();CITIES.forEach((c,i)=>data[c.n]=Array.isArray(j)?j[i]:j);
+  $('#stamp').textContent='Live · updated '+nowIST().slice(11,19)+' IST';
+  render();
+ }catch(e){const x=$('#err');x.style.display='block';
+  x.textContent='Could not load live data ('+e.message+'). Open this file from your own computer or a web host (not inside a sandboxed preview) and check your internet connection.';}
+}
+
+function render(){
+ if(!Object.keys(data).length)return;
+ const m=$('#metric').value,d=+$('#days').value,f=$('#focus').value,ml=ML[m];
+ const tx=css('--tx'),mu=css('--mu'),bd=css('--bd');
+ Chart.defaults.color=mu;Chart.defaults.borderColor=bd;
+ Object.values(charts).forEach(c=>c.destroy());
+
+ // KPIs
+ const all=CITIES.map(c=>({n:c.n,v:latest(c.n,'us_aqi')})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v);
+ const fa=latest(f,'us_aqi'),[fc,fcol]=cat(fa);
+ const w7=win(f,'pm2_5',d),pmAvg=avg(w7.v);
+ const unh=win(f,'us_aqi',d).v.filter(x=>x!=null&&x>150).length;
+ const k=(l,v,s,col)=>`<div class="card k"><div class="l">${l}</div><div class="v" style="color:${col||'inherit'}">${v}</div><div class="s">${s}</div></div>`;
+ $('#kpis').innerHTML=
+  k(f+': current AQI',fmt(fa),fc,fcol)+
+  k(f+': avg PM2.5 (window)',fmt(pmAvg)+' µg/m³','WHO 24h guideline: 15 µg/m³')+
+  k('Most polluted now',all[0]?all[0].n:'–','AQI '+fmt(all[0]&&all[0].v),cat(all[0]&&all[0].v)[1])+
+  k('Cleanest now',all.length?all[all.length-1].n:'–','AQI '+fmt(all.length&&all[all.length-1].v),cat(all.length&&all[all.length-1].v)[1])+
+  k(f+': unhealthy hours',unh+' h','Hours with AQI above 150');
+
+ // Trend
+ $('#t1').textContent=ml+' trend by city ('+(d===1?'last 24 hours':'last '+d+' days')+')';
+ const sc=[...sel];const base=win(sc[0]||f,m,d);
+ charts.c1=new Chart($('#c1'),{type:'line',data:{labels:base.t.map(x=>x.slice(5,16).replace('T',' ')),
+  datasets:sc.map(n=>({label:n,data:win(n,m,d).v,borderColor:PAL[CITIES.findIndex(c=>c.n===n)],borderWidth:2,pointRadius:0,tension:.3,spanGaps:true}))},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+  scales:{x:{ticks:{maxTicksLimit:8}},y:{title:{display:true,text:ml}}}}});
+
+ // Ranking
+ $('#t2').textContent='City ranking: average '+ml;
+ const rk=CITIES.map(c=>({n:c.n,v:avg(win(c.n,m,d).v)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v);
+ charts.c2=new Chart($('#c2'),{type:'bar',data:{labels:rk.map(x=>x.n),datasets:[{data:rk.map(x=>Math.round(x.v)),
+  backgroundColor:rk.map(x=>m==='us_aqi'?cat(x.v)[1]:'#2563eb')}]},
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+
+ // Hour of day
+ $('#t3').textContent=f+': average '+ml+' by hour of day';
+ const w=win(f,m,d),hb=Array.from({length:24},()=>[]);
+ w.t.forEach((t,i)=>{if(w.v[i]!=null)hb[+t.slice(11,13)].push(w.v[i])});
+ const hv=hb.map(a=>avg(a));
+ charts.c3=new Chart($('#c3'),{type:'bar',data:{labels:hv.map((_,i)=>String(i).padStart(2,'0')+':00'),
+  datasets:[{data:hv.map(x=>x==null?null:Math.round(x)),backgroundColor:css('--ac')}]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:12}}}}});
+
+ // Daily / weekday / limits / anomalies
+ const dd=daily(f,m,d),DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],wb=Array.from({length:7},()=>[]);
+ dd.forEach(([k,v])=>wb[(new Date(k+'T00:00:00').getDay()+6)%7].push(v));
+ const wv=wb.map(a=>avg(a));
+ $('#t4').textContent=f+': average '+ml+' by day of week';
+ charts.c4=new Chart($('#c4'),{type:'bar',data:{labels:DN,datasets:[{data:wv.map(x=>x==null?null:Math.round(x)),
+  backgroundColor:DN.map((_,i)=>i>4?'#f59e0b':css('--ac'))}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+ const lim=CITIES.map(c=>{const a=daily(c.n,'pm2_5',d).map(x=>x[1]);
+  return{n:c.n,who:a.length?a.filter(x=>x>15).length/a.length*100:null,ind:a.length?a.filter(x=>x>60).length/a.length*100:null,N:a.length}})
+  .filter(x=>x.who!=null).sort((a,b)=>b.who-a.who);
+ charts.c5=new Chart($('#c5'),{type:'bar',data:{labels:lim.map(x=>x.n),datasets:[
+  {label:'Above WHO 15 µg/m³',data:lim.map(x=>Math.round(x.who)),backgroundColor:'#f59e0b'},
+  {label:'Above India NAAQS 60 µg/m³',data:lim.map(x=>Math.round(x.ind)),backgroundColor:'#dc2626'}]},
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,scales:{x:{max:100,title:{display:true,text:'% of days'}}}}});
+ const dv=dd.map(x=>x[1]),mu0=avg(dv),sd=dv.length>1?Math.sqrt(dv.reduce((s,x)=>s+(x-mu0)**2,0)/(dv.length-1)):0,thr=mu0+2*sd;
+ const an=dd.filter(x=>sd>0&&x[1]>thr);
+ $('#t6').textContent=f+': daily average '+ml+' (red = anomaly, above mean + 2 standard deviations)';
+ charts.c6=new Chart($('#c6'),{data:{labels:dd.map(x=>x[0].slice(5)),datasets:[
+  {type:'bar',label:'Daily average',data:dv.map(x=>Math.round(x)),backgroundColor:dv.map(x=>sd>0&&x>thr?'#dc2626':css('--ac'))},
+  {type:'line',label:'Anomaly threshold',data:dv.map(()=>Math.round(thr)),borderColor:'#dc2626',borderDash:[6,4],borderWidth:1.5,pointRadius:0}]},
+  options:{responsive:true,maintainAspectRatio:false,scales:{x:{ticks:{maxTicksLimit:15}}}}});
+ const wd=avg(wv.slice(0,5)),we=avg(wv.slice(5));
+
+ // Key findings (PM2.5, all cities, selected window)
+ const hh=i=>String(i).padStart(2,'0')+':00';
+ const WL=d===1?'24 hours':d+' days',P=x=>fmt(x)+'%';
+ const star=[...lim].sort((a,b)=>b.ind-a.ind||b.who-a.who)[0];
+ const pa=CITIES.map(c=>({n:c.n,v:avg(win(c.n,'pm2_5',d).v)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v);
+ const hb2=Array.from({length:24},()=>[]);
+ CITIES.forEach(c=>{const w2=win(c.n,'pm2_5',d);w2.t.forEach((t,i)=>{if(w2.v[i]!=null)hb2[+t.slice(11,13)].push(w2.v[i])})});
+ const hv2=hb2.map(a=>avg(a)),ix=hv2.map((v,i)=>i).filter(i=>hv2[i]!=null).sort((a,b)=>hv2[b]-hv2[a]);
+ const dm={},pcw=[];
+ CITIES.forEach(c=>{const ds=daily(c.n,'pm2_5',d),wk=[],we2=[];
+  ds.forEach(([k,v])=>{(dm[k]??=[]).push(v);((new Date(k+'T00:00:00').getDay()+6)%7>4?we2:wk).push(v)});
+  if(wk.length&&we2.length)pcw.push({n:c.n,c:(avg(we2)-avg(wk))/avg(wk)*100})});
+ const cs=Object.entries(dm).filter(x=>x[1].length>=8).map(([k,a])=>[k,avg(a)]);
+ const wkv=cs.filter(x=>(new Date(x[0]+'T00:00:00').getDay()+6)%7<=4).map(x=>x[1]),wev=cs.filter(x=>(new Date(x[0]+'T00:00:00').getDay()+6)%7>4).map(x=>x[1]);
+ const mv=a=>{const m=avg(a);return[m,a.length>1?a.reduce((q,x)=>q+(x-m)**2,0)/(a.length-1):0,a.length]};
+ let wtxt='Not enough days in this window to compare weekdays and weekends (use 30 or 90 days).';
+ if(wkv.length>2&&wev.length>2){const[m1,v1,n1]=mv(wkv),[m2,v2,n2]=mv(wev),dif=(m2-m1)/m1*100,t=(m2-m1)/Math.sqrt(v1/n1+v2/n2);
+  const hi=pcw.filter(x=>x.c>0).length;
+  wtxt=`Averaged across cities, weekend PM2.5 is <b>${Math.abs(dif).toFixed(1)}% ${dif>=0?'higher':'lower'}</b> than weekday PM2.5 (${fmt(m2)} vs ${fmt(m1)} µg/m³, ${n2} weekend and ${n1} weekday days; Welch t = ${t.toFixed(2)}). `+
+  (Math.abs(t)>=2&&Math.abs(dif)>=5?'This looks like a <b>real difference</b>.':'This is <b>small or not statistically clear</b>, so there is no strong weekly pattern.')+` Weekends were higher in ${hi} of ${pcw.length} cities.`;}
+ const ac=CITIES.map(c=>{const v=daily(c.n,'pm2_5',d).map(x=>x[1]);if(v.length<5)return{n:c.n,k:0};
+  const m=avg(v),sd2=Math.sqrt(v.reduce((q,x)=>q+(x-m)**2,0)/(v.length-1));return{n:c.n,k:sd2>0?v.filter(x=>x>m+2*sd2).length:0}});
+ const atot=ac.reduce((q,x)=>q+x.k,0),amax=[...ac].sort((a,b)=>b.k-a.k)[0],afoc=ac.find(x=>x.n===f);
+ const F=[];
+ if(star)F.push(`<b>Share of days over the limit (PM2.5, last ${WL}):</b> the most striking city is <b>${star.n}</b>, with <b>${P(star.who)}</b> of days above the WHO guideline (15 µg/m³) and <b>${P(star.ind)}</b> above India's NAAQS limit (60 µg/m³), out of ${star.N} days with enough data.`);
+ if(pa.length>1)F.push(`<b>Worst and best city (average PM2.5):</b> highest is <b>${pa[0].n}</b> at ${fmt(pa[0].v)} µg/m³ and lowest is <b>${pa[pa.length-1].n}</b> at ${fmt(pa[pa.length-1].v)} µg/m³, a ${(pa[0].v/pa[pa.length-1].v).toFixed(1)}× gap.`);
+ if(ix.length)F.push(`<b>Peak hours:</b> averaged across all cities, PM2.5 peaks around <b>${hh(ix[0])}</b> (${fmt(hv2[ix[0]])} µg/m³) and is lowest around <b>${hh(ix[ix.length-1])}</b> (${fmt(hv2[ix[ix.length-1]])} µg/m³). Times are IST.`);
+ F.push(`<b>Weekday vs weekend:</b> ${wtxt}`);
+ F.push(`<b>Anomalies (daily PM2.5 above city mean + 2 standard deviations):</b> <b>${atot}</b> city-days flagged across all 10 cities in ${WL}`+(amax&&amax.k>0?`; the most in <b>${amax.n}</b> (${amax.k}).`:'.')+(afoc?` ${f}: ${afoc.k}.`:''));
+ $('#tf').textContent='Key findings: PM2.5, all 10 cities, last '+WL;
+ $('#find').innerHTML=F.map(x=>'<li>'+x+'</li>').join('');
+
+ // Insights
+ const ok=hv.map((v,i)=>({v,i})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v);
+ const vals=win(f,m,2).v.filter(x=>x!=null),last24=avg(vals.slice(-24)),prev24=avg(vals.slice(-48,-24));
+ const li=[];
+ if(all.length>1)li.push(`<b>${all[0].n}</b> has the worst air right now (AQI ${fmt(all[0].v)}), about ${(all[0].v/Math.max(1,all[all.length-1].v)).toFixed(1)}× higher than the cleanest city, <b>${all[all.length-1].n}</b> (AQI ${fmt(all[all.length-1].v)}).`);
+ if(ok.length)li.push(`In <b>${f}</b>, ${ml} peaks around <b>${hh(ok[0].i)}</b> and is lowest around <b>${hh(ok[ok.length-1].i)}</b>, so outdoor activity is best planned near the low point.`);
+ if(last24!=null&&prev24!=null&&prev24>0){const ch=(last24-prev24)/prev24*100;li.push(`${f}'s ${ml} over the last 24 h is <b>${Math.abs(ch).toFixed(0)}% ${ch>=0?'higher':'lower'}</b> than the 24 h before.`);}
+ li.push(`${f} spent <b>${unh}</b> of the last ${d*24} hours in the “Unhealthy” (AQI above 150) range.`);
+ if(wd!=null&&we!=null&&wd>0){const c=(we-wd)/wd*100;li.push(`In ${f}, weekends average <b>${Math.abs(c).toFixed(0)}% ${c>=0?'higher':'lower'}</b> ${ml} than weekdays over this window${Math.abs(c)<5?' (a small difference, so no clear weekly pattern)':''}.`);}
+ if(lim.length)li.push(`Over this window, <b>${lim[0].n}</b> had the most days above the WHO PM2.5 guideline (<b>${fmt(lim[0].who)}%</b> of days), and ${lim.filter(x=>x.who===0).length} of ${lim.length} cities had none.`);
+ li.push(an.length?`${an.length} anomalous day(s) in ${f}: <b>${an.slice(-3).map(x=>x[0].slice(5)+' ('+fmt(x[1])+')').join(', ')}</b>${an.length>3?' (latest 3 shown)':''}.`:`No anomalous days in ${f} over this window.`);
+ $('#ins').innerHTML=li.map(x=>'<li>'+x+'</li>').join('');
+}
+
+function csv(){
+ const m=$('#metric').value,d=+$('#days').value,sc=[...sel];if(!sc.length)return;
+ const base=win(sc[0],m,d);let out='time,'+sc.map(n=>n+' '+ML[m]).join(',')+'\n';
+ base.t.forEach((t,i)=>{out+=t+','+sc.map(n=>{const v=win(n,m,d).v[i];return v==null?'':v}).join(',')+'\n'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{type:'text/csv'}));
+ a.download='india_aqi_'+m+'.csv';a.click();
+}
+
+// UI wiring
+$('#chips').innerHTML=CITIES.map(c=>`<button class="chip${sel.has(c.n)?' on':''}" data-c="${c.n}">${c.n}</button>`).join('');
+function setChips(){const f=$('#focus').value;document.querySelectorAll('.chip').forEach(b=>{b.classList.toggle('on',sel.has(b.dataset.c));b.classList.toggle('foc',b.dataset.c===f)})}
+$('#chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const n=b.dataset.c,fo=$('#focus');
+ if(n!==fo.value){sel.add(n);fo.value=n;}
+ else if(sel.size>1){sel.delete(n);fo.value=[...sel][0];}
+ setChips();render()};
+$('#focus').innerHTML=CITIES.map(c=>`<option${c.n==='Nashik'?' selected':''}>${c.n}</option>`).join('');
+['metric','days'].forEach(i=>$('#'+i).onchange=render);
+$('#focus').onchange=()=>{sel.add($('#focus').value);setChips();render()};
+setChips();
+$('#copyf').onclick=()=>{const t=[...document.querySelectorAll('#find li')].map((l,i)=>(i+1)+'. '+l.textContent).join('\n');
+ const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+ try{navigator.clipboard?navigator.clipboard.writeText(t):document.execCommand('copy')}catch(e){document.execCommand('copy')}
+ ta.remove();$('#copyf').textContent='Copied ✓';setTimeout(()=>$('#copyf').textContent='Copy findings as text',1500)};
+$('#csv').onclick=csv;$('#refresh').onclick=load;
+matchMedia('(prefers-color-scheme:dark)').onchange=render;
+load();setInterval(load,600000);
+</script>
+</body>
+</html>
