@@ -68,6 +68,7 @@ Tech stack
 HTML, CSS, JavaScript, Chart.js, Open-Meteo Air Quality API.
 
 Next steps
+
 Validate modelled PM2.5 against CPCB ground-station data (OpenAQ) and report the error metrics.
 Extend to a full year to compare seasons, such as monsoon against winter.
 Reproduce the findings in SQL and Python as an independent check.
