@@ -4,7 +4,6 @@ An interactive dashboard that pulls hourly air quality data for ten Indian citie
 
 Built with AI assistance (Claude). I chose the question and the metrics, tested the dashboard, reported and checked fixes (for example, city titles not updating when the city changed), and reviewed the results and wrote the interpretation below.
 
-Live app: file:///C:/Users/LLIN/Downloads/india-aqi-dashboard%20(3).html
 
 Dashboard overview Weekday vs weekend, limits and anomalies
 
