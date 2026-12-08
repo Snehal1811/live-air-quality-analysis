@@ -36,12 +36,12 @@ Window: last 90 days to [add date, e.g. 4 Dec 2026]. All figures are PM2.5 from 
 
 Question	Result
 Share of days over the limit	Delhi was above the WHO guideline on 100% of days and above India's NAAQS limit on 72% of days (90 days with enough data).
-Worst and best city	Highest average PM2.5 was Delhi (84 µg/m³) and lowest was Bengaluru (22 µg/m³), a 3.7× gap.
+Worst and best city	Highest average PM2.5 was Delhi (84 µg/m³) and lowest was Bengaluru (22 µg/m³), a 3.8× gap.
 Peak hours	PM2.5 peaks around 22:00 IST (52 µg/m³) and is lowest around 15:00 IST (34 µg/m³), averaged across cities.
 Weekday vs weekend	Weekends were 2.5% lower (43 vs 44 µg/m³; 26 weekend and 64 weekday days; Welch t = -0.27). Not a meaningful difference, and weekends were higher in 5 of 10 cities.
 Anomalies	35 city-days flagged across all cities, the most in Lucknow (7). Nashik had 3.
 What the results show
-Delhi is in a category of its own. It breached the WHO guideline every day and the national limit on most days, and its average was 3.7× Bengaluru's.
+Delhi is in a category of its own. It breached the WHO guideline every day and the national limit on most days, and its average was 3.8× Bengaluru's.
 There is a clear daily cycle. A plausible explanation, which this project does not test, is a shallow night-time boundary layer trapping pollution, with evening traffic and burning adding to it.
 No weekday effect. Expecting lower weekend traffic to clean the air, I found no significant difference. PM2.5 comes from many sources, and regional pollution travels between cities.
 35 anomalies is plausible. A 2-standard-deviation rule flags about 2 days per city in symmetric data, but pollution has a long upper tail because it spikes during episodes.
